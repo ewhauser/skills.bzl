@@ -29,7 +29,10 @@ shift 4
 tmp="$(mktemp -d)"
 work="${tmp}/work"
 mkdir -p "${work}"
-cp -R "${src}/." "${work}" 2>/dev/null || true
+# Dereference symlinks (-L) so ${work} contains regular files. Bazel stages
+# inputs as symlinks into the sandbox, and `patch` refuses non-regular files
+# ("File ... is not a regular file -- refusing to patch").
+cp -RL "${src}/." "${work}" 2>/dev/null || true
 chmod -R u+w "${work}" 2>/dev/null || true
 
 for ((i = 0; i < patch_count; i++)); do
@@ -41,7 +44,7 @@ done
 for ((i = 0; i < overlay_count; i++)); do
   overlay_dir="$1"
   shift
-  cp -R "${overlay_dir}/." "${work}"
+  cp -RL "${overlay_dir}/." "${work}"
 done
 
 mkdir -p "${out}/%s"
