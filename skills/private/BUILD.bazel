@@ -1,4 +1,5 @@
 load("@bazel_lib//:bzl_library.bzl", "bzl_library")
+load("@rules_shell//shell:sh_test.bzl", "sh_test")
 
 exports_files([
     "sync_skills.sh",
@@ -9,6 +10,15 @@ bzl_library(
     name = "lockfile",
     srcs = ["lockfile.bzl"],
     visibility = ["//skills:__subpackages__"],
+)
+
+sh_test(
+    name = "sync_skills_test",
+    srcs = ["sync_skills_test.sh"],
+    data = [
+        "sync_skills.sh",
+        "verify_sync.sh",
+    ],
 )
 
 bzl_library(

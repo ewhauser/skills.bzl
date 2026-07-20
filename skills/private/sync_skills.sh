@@ -65,15 +65,6 @@ fi
 
 mkdir -p "${destination_dir}"
 
-remove_skill_dir() {
-  local skill="$1"
-  [[ -z "${skill}" ]] && return 0
-  if [[ -e "${destination_dir}/${skill}" ]]; then
-    chmod -R u+rwX "${destination_dir}/${skill}" 2>/dev/null || true
-    rm -rf "${destination_dir:?}/${skill:?}"
-  fi
-}
-
 resolve_staged_skill_dir() {
   local skill="$1"
   local candidate=""
@@ -99,6 +90,40 @@ resolve_staged_skill_dir() {
   echo "${candidate}"
 }
 
+merge_staged_tree() {
+  local staged_dir="$1"
+  local synced_dir="$2"
+  local staged_path
+  local synced_path
+
+  if [[ -L "${synced_dir}" || ( -e "${synced_dir}" && ! -d "${synced_dir}" ) ]]; then
+    chmod u+rw "${synced_dir}" 2>/dev/null || true
+    rm -f "${synced_dir}"
+  fi
+  mkdir -p "${synced_dir}"
+  chmod u+rwx "${synced_dir}" 2>/dev/null || true
+
+  while IFS= read -r -d '' staged_path; do
+    synced_path="${synced_dir}/${staged_path##*/}"
+
+    if [[ -L "${staged_path}" ]]; then
+      if [[ -e "${synced_path}" || -L "${synced_path}" ]]; then
+        chmod -R u+rwX "${synced_path}" 2>/dev/null || true
+        rm -rf "${synced_path}"
+      fi
+      cp -P "${staged_path}" "${synced_path}"
+    elif [[ -d "${staged_path}" ]]; then
+      merge_staged_tree "${staged_path}" "${synced_path}"
+    else
+      if [[ -e "${synced_path}" || -L "${synced_path}" ]]; then
+        chmod -R u+rwX "${synced_path}" 2>/dev/null || true
+        rm -rf "${synced_path}"
+      fi
+      cp -p "${staged_path}" "${synced_path}"
+    fi
+  done < <(find "${staged_dir}" -mindepth 1 -prune -print0)
+}
+
 declare -a skills=()
 while IFS= read -r skill; do
   [[ -z "${skill}" ]] && continue
@@ -106,14 +131,11 @@ while IFS= read -r skill; do
 done < <(grep -v '^$' "${manifest}" | LC_ALL=C sort)
 
 for skill in "${skills[@]}"; do
-  remove_skill_dir "${skill}"
-done
-
-for skill in "${skills[@]}"; do
   skill_src="$(resolve_staged_skill_dir "${skill}")" || {
     echo "expected staged skill directory missing for skill '${skill}' under ${staged_tree}" >&2
     exit 1
   }
-  cp -R "${skill_src}" "${destination_dir}/${skill}"
-  chmod -R u+rwX "${destination_dir}/${skill}" 2>/dev/null || true
+  skill_dest="${destination_dir}/${skill}"
+  merge_staged_tree "${skill_src}" "${skill_dest}"
+  chmod -R u+rwX "${skill_dest}" 2>/dev/null || true
 done

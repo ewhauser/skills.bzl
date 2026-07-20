@@ -54,11 +54,18 @@ This creates:
 
 - `:claude_skills` - staged install tree
 - `:claude_skills.sync` - copy staged managed skills into the source tree
-- `:claude_skills.sync_test` - fail if the source tree is missing or stale
+- `:claude_skills.sync_check` - runnable check that fails when managed paths are missing or stale
 
-Sync is additive-only. It refreshes the skills currently declared in Bazel and leaves
-removed or renamed previously-synced skill directories in place until you delete them
-manually.
+Run the source-tree check with `bazel run :claude_skills.sync_check`. The legacy
+`:claude_skills.sync_test` name remains as a runnable alias, but it is not a test
+target because Bazel tests cannot inspect undeclared source-tree paths
+hermetically.
+
+Sync is additive-only. It refreshes paths supplied by the staged skill tree while
+preserving destination-only files such as generated `BUILD.bazel` files or local
+agent metadata. Changes to upstream-owned paths are overwritten; represent those
+changes with patches or overlays. Removed or renamed previously-synced paths remain
+in place until you delete them manually.
 
 ## Lockfile
 

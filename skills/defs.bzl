@@ -3,7 +3,6 @@
 load("@bazel_lib//lib:copy_directory.bzl", "copy_directory")
 load("@bazel_lib//lib:copy_to_directory.bzl", "copy_to_directory")
 load("@rules_shell//shell:sh_binary.bzl", "sh_binary")
-load("@rules_shell//shell:sh_test.bzl", "sh_test")
 load("//skills/private:stage.bzl", "customize_skill_tree")
 
 def _normalize(name):
@@ -22,7 +21,7 @@ def skill_sync(name, staged_tree, destination, skills_repo = "skills", skills = 
     """Create runnable sync targets for a staged install tree.
 
     Args:
-        name: Target name prefix for the sync binary and test.
+        name: Target name prefix for the sync and check binaries.
         staged_tree: Label for the staged install tree artifact.
         destination: Source-tree destination directory relative to the workspace root.
         skills_repo: External repo name created by the bzlmod extension.
@@ -58,8 +57,8 @@ def skill_sync(name, staged_tree, destination, skills_repo = "skills", skills = 
         visibility = visibility,
     )
 
-    sh_test(
-        name = name + "_test",
+    sh_binary(
+        name = name + "_check",
         srcs = [Label("//skills/private:verify_sync.sh")],
         args = [
             "$(location %s)" % staged_tree,
@@ -71,6 +70,15 @@ def skill_sync(name, staged_tree, destination, skills_repo = "skills", skills = 
             staged_tree,
             manifest_target,
         ],
+        tags = tags,
+        visibility = visibility,
+    )
+
+    # Preserve the old target name as a runnable compatibility alias. A source
+    # tree cannot be checked hermetically under `bazel test`; use `bazel run`.
+    native.alias(
+        name = name + "_test",
+        actual = ":" + name + "_check",
         tags = tags,
         visibility = visibility,
     )
