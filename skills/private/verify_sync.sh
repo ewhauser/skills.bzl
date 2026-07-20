@@ -56,12 +56,7 @@ staged_tree="$(resolve_input_path "$1")"
 destination_rel="$2"
 manifest="$(resolve_input_path "$3")"
 update_target="$4"
-if [[ -n "${BUILD_WORKSPACE_DIRECTORY:-}" ]]; then
-  workspace_dir="${BUILD_WORKSPACE_DIRECTORY}"
-else
-  echo "BUILD_WORKSPACE_DIRECTORY is not set; skipping sync validation under bazel test." >&2
-  exit 0
-fi
+workspace_dir="${BUILD_WORKSPACE_DIRECTORY:-$(pwd)}"
 destination_dir="${workspace_dir}/${destination_rel}"
 
 resolve_staged_skill_dir() {
@@ -89,6 +84,44 @@ resolve_staged_skill_dir() {
   echo "${candidate}"
 }
 
+verify_staged_tree() {
+  local staged_dir="$1"
+  local synced_dir="$2"
+  local staged_path
+  local synced_path
+  local relative_path
+
+  while IFS= read -r -d '' staged_path; do
+    relative_path="${staged_path#"${staged_dir}/"}"
+    synced_path="${synced_dir}/${relative_path}"
+
+    if [[ -L "${staged_path}" ]]; then
+      if [[ ! -L "${synced_path}" ]] || [[ "$(readlink "${staged_path}")" != "$(readlink "${synced_path}")" ]]; then
+        echo "Managed path '${relative_path}' has a stale or missing symlink." >&2
+        return 1
+      fi
+    elif [[ -d "${staged_path}" ]]; then
+      if [[ ! -d "${synced_path}" || -L "${synced_path}" ]]; then
+        echo "Managed path '${relative_path}' has a stale or missing directory." >&2
+        return 1
+      fi
+    elif [[ -f "${staged_path}" ]]; then
+      if [[ ! -f "${synced_path}" || -L "${synced_path}" ]]; then
+        echo "Managed path '${relative_path}' has a stale or missing file." >&2
+        return 1
+      fi
+      if ! cmp -s "${staged_path}" "${synced_path}"; then
+        echo "Managed path '${relative_path}' is out of date." >&2
+        diff -u "${staged_path}" "${synced_path}" >&2 || true
+        return 1
+      fi
+    else
+      echo "Managed path '${relative_path}' has an unsupported file type." >&2
+      return 1
+    fi
+  done < <(find "${staged_dir}" -mindepth 1 -print0)
+}
+
 if [[ ! -d "${destination_dir}" ]]; then
   echo "${destination_rel} is missing. Run 'bazel run ${update_target}' to create it." >&2
   exit 1
@@ -108,9 +141,8 @@ while IFS= read -r skill; do
     echo "Managed skill '${skill}' is missing from the staged tree. Run 'bazel run ${update_target}'." >&2
     exit 1
   }
-  if ! diff -ru "${staged_skill_dir}" "${destination_dir}/${skill}" >/dev/null; then
+  if ! verify_staged_tree "${staged_skill_dir}" "${destination_dir}/${skill}"; then
     echo "Managed skill '${skill}' is out of date. Run 'bazel run ${update_target}'." >&2
-    diff -ru "${staged_skill_dir}" "${destination_dir}/${skill}" >&2 || true
     exit 1
   fi
 done < "${expected}"

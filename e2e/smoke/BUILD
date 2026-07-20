@@ -13,6 +13,7 @@ build_test(
         "@skills//raw/screenshot:tree",
         ":smoke_skills",
         ":smoke_skills.sync",
+        ":smoke_skills.sync_check",
         ":smoke_skills.sync_test",
     ],
 )
